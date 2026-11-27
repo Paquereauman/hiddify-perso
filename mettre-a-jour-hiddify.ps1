@@ -75,8 +75,12 @@ dart run slang
 Etape "Compilation"
 flutter build apk --release --target lib/main_prod.dart --target-platform android-arm64
 $apk = Join-Path $app 'build\app\outputs\flutter-apk\app-arm64-v8a-release.apk'
-Copy-Item $apk "$env:USERPROFILE\Downloads\PandaVPN-arm64.apk" -Force
-Write-Host "APK : $env:USERPROFILE\Downloads\PandaVPN-arm64.apk"
+# l'APK va dans le dossier APK à côté du dépôt s'il existe, sinon dans Téléchargements
+$apkDir = Join-Path (Split-Path -Parent $app) 'APK'
+if (-not (Test-Path $apkDir)) { $apkDir = "$env:USERPROFILE\Downloads" }
+Copy-Item $apk (Join-Path $apkDir 'PandaVPN-arm64.apk') -Force
+Write-Host "APK : $(Join-Path $apkDir 'PandaVPN-arm64.apk')"
+Set-Location (Split-Path -Parent $app)   # ne pas laisser adb ou le terminal bloquer le dossier du dépôt
 
 if (-not $SansInstaller) {
     $d = (adb devices) -match "`tdevice$" | Select-Object -First 1
