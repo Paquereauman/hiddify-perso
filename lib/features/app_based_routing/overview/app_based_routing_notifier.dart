@@ -30,7 +30,14 @@ class AppBasedRouting extends _$AppBasedRouting with AppLogger {
     _excludeSubscription = ref
         .read(appProxyDataSourceProvider)
         .watchActivePackages(phonePkgs: phonePkgs, mode: AppProxyMode.exclude)
-        .listen((pkgs) => ref.read(Preferences.excludeApps.notifier).update(pkgs));
+        .listen((pkgs) {
+          // perso : liste des applis cachée par le téléphone (on ne voit que PandaVPN) : on force
+          // quand même la liste « en direct » pour la Chine.
+          final hidden = phonePkgs.length <= 1 && ref.read(ConfigOptions.region) == Region.cn;
+          ref
+              .read(Preferences.excludeApps.notifier)
+              .update(hidden ? [...chinaDirectApps, ...oppoDirectApps] : pkgs);
+        });
 
     _timer = Timer.periodic(const Duration(days: 1), (_) async => await _autoSelectionUpdate());
     ref.onDispose(() {

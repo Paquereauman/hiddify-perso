@@ -5,6 +5,7 @@ import 'package:hiddify/core/model/region.dart';
 import 'package:hiddify/features/app_based_routing/model/per_app_proxy_mode.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:installed_apps/installed_apps.dart';
 
 enum AutoSelectionResult { success, failure, notFound }
 
@@ -51,7 +52,72 @@ const chinaDirectApps = <String>{
   'com.chinamworld.main', // CCB
   'com.android.bankabc', // ABC
   'com.chinamworld.bocmbci', // BOC
+  'com.coloros.translate', // Traduction ColorOS
+  'com.coloros.translate.engine',
+  'com.translator.screenoverlay', // Traduction à l'écran
+  'com.baidu.input_oppo', // Clavier Baidu d'Oppo
 };
+
+/// perso : repli quand le téléphone cache la liste des applis (permission refusée). Android ignore
+/// les paquets absents.
+const oppoDirectApps = <String>{
+  'com.heytap.speechassist',
+  'com.heytap.browser',
+  'com.heytap.market',
+  'com.heytap.cloud',
+  'com.heytap.quicksearchbox',
+  'com.heytap.vip',
+  'com.heytap.pictorial',
+  'com.heytap.mydevices',
+  'com.heytap.accessory',
+  'com.heytap.htms',
+  'com.heytap.openid',
+  'com.oplus.account',
+  'com.oplus.aiunit',
+  'com.oplus.aimemory',
+  'com.oplus.aiwriter',
+  'com.oplus.aiwidgets',
+  'com.oplus.obrain',
+  'com.oplus.metis',
+  'com.oplus.deepthinker',
+  'com.oplus.ovoicemanager',
+  'com.oplus.ovoicemanager.wakeup',
+  'com.oplus.pay',
+  'com.oplus.themestore',
+  'com.oplus.games',
+  'com.oplus.ota',
+  'com.oplus.sau',
+  'com.oplus.romupdate',
+  'com.oplus.safecenter',
+  'com.coloros.assistantscreen',
+  'com.coloros.colordirectservice',
+  'com.coloros.ocrscanner',
+  'com.coloros.weather.service',
+  'com.coloros.video',
+  'com.coloros.gallery3d',
+  'com.coloros.filemanager',
+  'com.coloros.ocs.opencapabilityservice',
+  'com.coloros.findmyphone',
+  'com.coloros.phonemanager',
+  'com.coloros.securepay',
+};
+
+/// perso : tout ce qui vient d'Oppo / OnePlus (ColorOS, HeyTap, Breeno…) passe aussi en direct.
+const _oppoPrefixes = ['com.oplus.', 'com.coloros.', 'com.heytap.', 'com.oppo.'];
+
+Future<Set<String>> _chinaDirectList() async {
+  final installed = await InstalledApps.getInstalledApps(
+    excludeSystemApps: false,
+    excludeNonLaunchableApps: false,
+    withIcon: false,
+    detectPlatformType: false,
+  );
+  return {
+    ...chinaDirectApps,
+    for (final app in installed)
+      if (_oppoPrefixes.any(app.packageName.startsWith)) app.packageName,
+  };
+}
 
 abstract interface class AutoSelectionRepository {
   Future<(Set<String>?, AutoSelectionResult)> getByAppProxyMode({required AppProxyMode mode, required Region region});
@@ -70,7 +136,7 @@ class AutoSelectionRepositoryImpl with AppLogger implements AutoSelectionReposit
     // perso : en Chine + mode Exclure, la liste distante (direct_cn) est vide et GitHub est souvent
     // bloqué : on utilise la liste intégrée des applis qui passent en direct.
     if (region == Region.cn && mode == AppProxyMode.exclude) {
-      return (chinaDirectApps, AutoSelectionResult.success);
+      return (await _chinaDirectList(), AutoSelectionResult.success);
     }
     try {
       final rs = await _getHttp().get(_genUrl(mode, region));

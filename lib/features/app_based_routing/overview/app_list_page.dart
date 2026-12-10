@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dartx/dartx.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hiddify/core/localization/translations.dart';
@@ -333,40 +334,54 @@ class AppListPage extends HookConsumerWidget with PresLogger {
             )
           : null,
       body: displayedApps.when(
-        data: (packages) => ListView.builder(
-          padding: const EdgeInsets.only(bottom: 88),
-          controller: scrollController,
-          itemBuilder: (context, index) {
-            final package = packages[index];
-            final flag = selectedApps.requireValue[package.packageName];
-            return CheckboxListTile.adaptive(
-              title: Row(
-                children: [
-                  Flexible(child: Text(package.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  if (flag != null && PkgFlag.autoSelection.check(flag)) ...[
-                    const Gap(6),
-                    Text(
-                      t.pages.settings.routing.appBasedRouting.autoTag,
-                      style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.primary),
+        data: (packages) => Column(
+          children: [
+            // perso : le téléphone cache les applis (on ne voit que PandaVPN)
+            if ((asyncApps.data?.length ?? 2) <= 1) const _AppListBlockedBanner(),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.only(bottom: 88),
+                controller: scrollController,
+                itemBuilder: (context, index) {
+                  final package = packages[index];
+                  final flag = selectedApps.requireValue[package.packageName];
+                  return CheckboxListTile.adaptive(
+                    title: Row(
+                      children: [
+                        Flexible(child: Text(package.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        if (flag != null && PkgFlag.autoSelection.check(flag)) ...[
+                          const Gap(6),
+                          Text(
+                            t.pages.settings.routing.appBasedRouting.autoTag,
+                            style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.primary),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
+                    subtitle: Text(
+                      package.packageName,
+                      style: Theme.of(context).textTheme.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    value: flag == null ? false : PkgFlag.checkboxValue(flag),
+                    tristate: true,
+                    onChanged: (_) => ref.read(AppListProvider(mode).notifier).updatePkg(package.packageName),
+                    secondary: icons[package.packageName] == null
+                        ? const SizedBox(width: 48, height: 48)
+                        : Image.memory(
+                            icons[package.packageName]!,
+                            width: 48,
+                            height: 48,
+                            cacheWidth: 48,
+                            cacheHeight: 48,
+                          ),
+                  );
+                },
+                itemCount: packages.length,
               ),
-              subtitle: Text(
-                package.packageName,
-                style: Theme.of(context).textTheme.bodySmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              value: flag == null ? false : PkgFlag.checkboxValue(flag),
-              tristate: true,
-              onChanged: (_) => ref.read(AppListProvider(mode).notifier).updatePkg(package.packageName),
-              secondary: icons[package.packageName] == null
-                  ? const SizedBox(width: 48, height: 48)
-                  : Image.memory(icons[package.packageName]!, width: 48, height: 48, cacheWidth: 48, cacheHeight: 48),
-            );
-          },
-          itemCount: packages.length,
+            ),
+          ],
         ),
         error: (error, _) => SliverErrorBodyPlaceholder(error.toString()),
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -409,6 +424,49 @@ class _ShareBar extends StatelessWidget {
               FilledButton(onPressed: onShare, child: Text(label)),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// perso : explique comment débloquer la liste des applis sur ColorOS / OxygenOS.
+class _AppListBlockedBanner extends StatelessWidget {
+  const _AppListBlockedBanner();
+
+  static const _channel = MethodChannel('app.hiddify.perso/settings');
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.all(12),
+      color: theme.colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Le téléphone cache la liste des applis', style: theme.textTheme.titleSmall),
+            const Gap(6),
+            const Text(
+              "1. « Infos de l'appli » → Autorisations → « Read your app list » : un refus s'affiche, fermez-le.\n"
+              "2. Retour → ⋮ en haut à droite → « Autoriser les paramètres restreints ».\n"
+              "3. Autorisations → « Read your app list » → Autoriser, puis revenez ici.",
+            ),
+            const Gap(8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                FilledButton(onPressed: () => _channel.invokeMethod('askAppList'), child: const Text('Autoriser')),
+                OutlinedButton(
+                  onPressed: () => _channel.invokeMethod('appInfo'),
+                  child: const Text("Infos de l'appli"),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

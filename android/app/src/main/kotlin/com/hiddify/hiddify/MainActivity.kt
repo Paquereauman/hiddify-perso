@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.net.VpnService
+import android.provider.Settings as AndroidSettings
+import io.flutter.plugin.common.MethodChannel
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -37,6 +40,7 @@ class MainActivity : FlutterFragmentActivity(), ServiceConnection.Callback {
 
         const val VPN_PERMISSION_REQUEST_CODE = 1001
         const val NOTIFICATION_PERMISSION_REQUEST_CODE = 1010
+        private const val APP_LIST_PERMISSION = "com.android.permission.GET_INSTALLED_APPS"
     }
 
     private val connection = ServiceConnection(this, this)
@@ -53,6 +57,18 @@ class MainActivity : FlutterFragmentActivity(), ServiceConnection.Callback {
         // versions, with transparent bars the Flutter UI draws behind. After super, which
         // tints the status bar for its own fullscreen look.
         enableEdgeToEdge()
+        if (savedInstanceState == null) requestAppListPermission()
+    }
+
+    private val appListPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    // perso : sur les ROM chinoises, le routage par appli ne voit aucune appli sans cette permission.
+    // Les autres téléphones ne la définissent pas : rien n'est demandé.
+    private fun requestAppListPermission() {
+        if (runCatching { packageManager.getPermissionInfo(APP_LIST_PERMISSION, 0) }.isFailure) return
+        if (ContextCompat.checkSelfPermission(this, APP_LIST_PERMISSION) == PackageManager.PERMISSION_GRANTED) return
+        appListPermissionLauncher.launch(APP_LIST_PERMISSION)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -63,6 +79,17 @@ class MainActivity : FlutterFragmentActivity(), ServiceConnection.Callback {
         flutterEngine.plugins.add(PlatformSettingsHandler())
         flutterEngine.plugins.add(EventHandler())
         flutterEngine.plugins.add(LogHandler())
+        // perso : ouvrir les réglages qui débloquent la liste des applis
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.hiddify.perso/settings").setMethodCallHandler { call, result ->
+            val intent = when (call.method) {
+                "appInfo" -> Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                "devOptions" -> Intent(AndroidSettings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                "askAppList" -> { requestAppListPermission(); null }
+                else -> return@setMethodCallHandler result.notImplemented()
+            }
+            if (intent != null) runCatching { startActivity(intent) }
+            result.success(null)
+        }
 //        flutterEngine.plugins.add(GroupsChannel(lifecycleScope))
 //        flutterEngine.plugins.add(ActiveGroupsChannel(lifecycleScope))
 //        flutterEngine.plugins.add(StatsChannel(lifecycleScope))
