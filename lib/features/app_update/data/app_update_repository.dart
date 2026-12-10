@@ -43,10 +43,16 @@ class AppUpdateRepositoryImpl with ExceptionHandler, InfraLogger implements AppU
       ];
       if (releases.isEmpty) return left(const AppUpdateFailure.unexpected());
       // the newest by version, not by the order GitHub lists them in
-      final latest = releases.reduce((a, b) => _version(b) > _version(a) ? b : a);
+      final latest = releases.reduce((a, b) => compareVersions(b.version, b.buildNumber, a.version, a.buildNumber) > 0 ? b : a);
       return right(latest);
     }, AppUpdateFailure.unexpected);
   }
 
-  static Version _version(RemoteVersionEntity release) => Version.parse(release.version);
+  /// perso : PandaVPN keeps Hiddify's X.Y.Z and ships its own updates as new build numbers
+  /// (tag v5.9.15+50916), so the build number breaks ties.
+  static int compareVersions(String v1, String build1, String v2, String build2) {
+    final byVersion = Version.parse(v1).compareTo(Version.parse(v2));
+    if (byVersion != 0) return byVersion;
+    return (int.tryParse(build1) ?? 0).compareTo(int.tryParse(build2) ?? 0);
+  }
 }

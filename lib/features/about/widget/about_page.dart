@@ -116,6 +116,17 @@ class AboutPage extends HookConsumerWidget {
           SliverList(
             // perso : PandaVPN, l'essentiel seulement
             delegate: SliverChildListDelegate([
+              if (appInfo.release.allowCustomUpdateChecker)
+                ListTile(
+                  leading: const Icon(Icons.system_update_rounded),
+                  title: const Text('Mise à jour'),
+                  subtitle: const Text('Chercher une nouvelle version de PandaVPN sur GitHub'),
+                  trailing: switch (appUpdate) {
+                    AppUpdateStateChecking() => const SizedBox(width: 24, height: 24, child: CircularProgressIndicator()),
+                    _ => const Icon(FluentIcons.arrow_sync_24_regular),
+                  },
+                  onTap: () async => ref.read(appUpdateNotifierProvider.notifier).check(),
+                ),
               ListTile(
                 leading: const Icon(Icons.bug_report_outlined),
                 title: const Text('Journal d\'erreurs'),

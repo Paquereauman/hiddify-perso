@@ -5,6 +5,7 @@ import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/core/utils/preferences_utils.dart';
 import 'package:hiddify/features/app_update/data/app_update_data_providers.dart';
+import 'package:hiddify/features/app_update/data/app_update_repository.dart';
 import 'package:hiddify/features/app_update/model/app_update_failure.dart';
 import 'package:hiddify/features/app_update/model/remote_version_entity.dart';
 import 'package:hiddify/features/app_update/notifier/app_update_state.dart';
@@ -47,10 +48,7 @@ class AppUpdateNotifier extends _$AppUpdateNotifier with AppLogger {
   );
 
   Future<AppUpdateState> check() async {
-    // perso : PandaVPN ne se met pas à jour depuis les versions officielles de Hiddify (autre appli,
-    // autre signature) : on passe par le script de fusion du dépôt.
-    return state = const AppUpdateState.disabled();
-    // ignore: dead_code
+    // perso : PandaVPN se met à jour depuis les releases de Paquereauman/hiddify-perso (Constants).
     loggy.debug("checking for update");
     state = const AppUpdateState.checking();
     final appInfo = ref.read(appInfoProvider).requireValue;
@@ -68,17 +66,22 @@ class AppUpdateNotifier extends _$AppUpdateNotifier with AppLogger {
           },
           (remote) {
             try {
-              final latestVersion = Version.parse(remote.version);
-              final currentVersion = Version.parse(appInfo.version);
-              if (latestVersion > currentVersion) {
-                if (remote.version == _ignoreReleasePref.read()) {
+              final newer = AppUpdateRepositoryImpl.compareVersions(
+                    remote.version,
+                    remote.buildNumber,
+                    appInfo.version,
+                    appInfo.buildNumber,
+                  ) >
+                  0;
+              if (newer) {
+                if (remote.releaseTag == _ignoreReleasePref.read()) {
                   loggy.debug("ignored release [${remote.version}]");
                   return state = AppUpdateStateIgnored(remote);
                 }
                 loggy.debug("new version available: $remote");
                 return state = AppUpdateState.available(remote);
               }
-              loggy.info("already using latest version[$currentVersion], remote: [${remote.version}]");
+              loggy.info("already using latest version[${appInfo.version}+${appInfo.buildNumber}], remote: [${remote.version}]");
               return state = const AppUpdateState.notAvailable();
             } catch (error, stackTrace) {
               loggy.warning("error parsing versions", error, stackTrace);
@@ -98,8 +101,6 @@ class AppUpdateNotifier extends _$AppUpdateNotifier with AppLogger {
   /// Outside a store, at most once a day: the release this copy can update to, when there is one
   /// the user did not ignore.
   Future<RemoteVersionEntity?> checkOnStart() async {
-    return null; // perso : pas de vérification au démarrage
-    // ignore: dead_code
     if (!ref.read(appInfoProvider).requireValue.release.allowCustomUpdateChecker) return null;
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - _lastCheckPref.read() < const Duration(days: 1).inMilliseconds) return null;
@@ -112,7 +113,7 @@ class AppUpdateNotifier extends _$AppUpdateNotifier with AppLogger {
 
   Future<void> ignoreRelease(RemoteVersionEntity version) async {
     loggy.debug("ignoring release [${version.version}]");
-    await _ignoreReleasePref.write(version.version);
+    await _ignoreReleasePref.write(version.releaseTag);
     state = AppUpdateStateIgnored(version);
   }
 }
